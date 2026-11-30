@@ -1688,9 +1688,8 @@ class zmod_color:
                 f"G1 X{park_x:.3f} F{self.t_dock_speed * 60}",
                 "M400"
             ]
-            self.gcode.run_script_from_command("\n".join(script))
-
             try:
+                self.gcode.run_script_from_command("\n".join(script))
                 seated = self._check_dock_seated(gcmd, t_index)
                 if not seated:
                     reactor = self.printer.get_reactor()
@@ -1742,9 +1741,11 @@ class zmod_color:
         if not success:
             self.active_tool_id = -2
             if not self.printer.is_shutdown():
-                self.gcode.run_script_from_command(f"SET_VELOCITY_LIMIT ACCEL={self.t_end_accel}")
-                if not is_absolute:
-                    self.gcode.run_script_from_command("G91")
+                try:
+                    self.gcode.run_script_from_command(f"SET_VELOCITY_LIMIT ACCEL={self.t_end_accel}")
+                finally:
+                    if not is_absolute and not self.printer.is_shutdown():
+                        self.gcode.run_script_from_command("G91")
             msg = f"Ошибка T_OUT: {last_error_msg}" if self.lang == 'ru' else f"T_OUT error: {last_error_msg}"
             raise gcmd.error(msg)
 
@@ -3168,8 +3169,8 @@ class zmod_color:
         pa_min = gcmd.get_float('PA_MIN', self.pa_min)
         pa_max = gcmd.get_float('PA_MAX', self.pa_max)
         pa_count = gcmd.get_int('PA_COUNT', self.pa_count)
-        if pa_min < 0.01 or pa_max > 0.1 or pa_min >= pa_max or not (1 <= pa_count <= 10):
-            raise gcmd.error("Invalid parameters: PA_MIN must be >= 0.01, PA_MAX must be <= 0.1, PA_MIN must be less than PA_MAX, and PA_COUNT must be between 1 and 10")
+        if not (0.01 <= pa_min <= pa_max <= 0.1 and pa_max >= 0.02 and 1 <= pa_count <= 10):
+            raise gcmd.error("Invalid parameters: PA_MIN must be >= 0.01, PA_MAX must be between 0.02 and 0.1, PA_MIN must be <= PA_MAX, and PA_COUNT must be between 1 and 10")
 
         save = gcmd.get_int('SAVE', 1)
 
@@ -3203,22 +3204,16 @@ class zmod_color:
             )
 
         reactor = self.printer.get_reactor()
-        self.gcode.run_script_from_command("_DISABLE_SENSOR")
-        try:
-            self.gcode.run_script_from_command(f"_T_IN T={t_fiz}")
-        finally:
-            if not self.printer.is_shutdown():
-                self.gcode.run_script_from_command("_ENABLE_SENSOR")
-
-        extruder = self.toolhead.get_extruder()
-        old_pa = extruder.get_status(reactor.monotonic())['pressure_advance']
         status = self.toolhead.get_status(reactor.monotonic())
         old_accel = status['max_accel']
         old_scv = status['square_corner_velocity']
         old_user_accel = getattr(self.toolhead, 'user_max_accel', None)
+        chamber_fan = self.printer.lookup_object('fan_generic chamber_fan')
+        old_fan_speed = chamber_fan.get_status(reactor.monotonic())['speed']
         xy_disabled = False
         disabling_xy = False
-        self.gcode.run_script_from_command("SAVE_GCODE_STATE NAME=_T_TEST_PA_STATE")
+        state_saved = False
+        heating_started = False
 
         script = [
             "G90",
@@ -3237,6 +3232,18 @@ class zmod_color:
         ]
 
         try:
+            self.gcode.run_script_from_command("_DISABLE_SENSOR")
+            try:
+                self.gcode.run_script_from_command(f"_T_IN T={t_fiz}")
+            finally:
+                if not self.printer.is_shutdown():
+                    self.gcode.run_script_from_command("_ENABLE_SENSOR")
+
+            extruder = self.toolhead.get_extruder()
+            old_pa = extruder.get_status(reactor.monotonic())['pressure_advance']
+            self.gcode.run_script_from_command("SAVE_GCODE_STATE NAME=_T_TEST_PA_STATE")
+            state_saved = True
+            heating_started = True
             self.gcode.run_script_from_command("\n".join(script))
             disabling_xy = True
             self.gcode.run_script_from_command(
@@ -3348,7 +3355,6 @@ class zmod_color:
                     if xy_disabled:
                         # Возвращаем виртуальные координаты до включения XY.
                         self.gcode.run_script_from_command("\n".join([
-                            f"M104.1 T{t_fiz} S{slot_config.get('temp_wait'):.2f}",
                             f"G1 Y{slot_config.get('trash_y'):.2f} F24000",
                             f"G1 X{slot_config.get('trash_x'):.2f} F2400",
                             "M400",
@@ -3365,17 +3371,28 @@ class zmod_color:
                 finally:
                     if not self.printer.is_shutdown():
                         try:
-                            self.gcode.run_script_from_command(
-                                f"SET_PRESSURE_ADVANCE EXTRUDER={extruder.get_name()} ADVANCE={old_pa:.6f}")
+                            if heating_started:
+                                try:
+                                    self.gcode.run_script_from_command(
+                                        f"M104.1 T{t_fiz} S{slot_config.get('temp_wait'):.2f}")
+                                finally:
+                                    self.gcode.run_script_from_command(
+                                        f"SET_FAN_SPEED FAN=chamber_fan SPEED={old_fan_speed:.6f}")
                         finally:
                             try:
-                                self.gcode.run_script_from_command(
-                                    f"SET_VELOCITY_LIMIT ACCEL={old_accel:.6f} SQUARE_CORNER_VELOCITY={old_scv:.6f}")
-                                if old_user_accel is not None:
-                                    self.toolhead.user_max_accel = old_user_accel
+                                if state_saved:
+                                    self.gcode.run_script_from_command(
+                                        f"SET_PRESSURE_ADVANCE EXTRUDER={extruder.get_name()} ADVANCE={old_pa:.6f}")
                             finally:
-                                self.gcode.run_script_from_command(
-                                    "RESTORE_GCODE_STATE NAME=_T_TEST_PA_STATE MOVE=0")
+                                try:
+                                    self.gcode.run_script_from_command(
+                                        f"SET_VELOCITY_LIMIT ACCEL={old_accel:.6f} SQUARE_CORNER_VELOCITY={old_scv:.6f}")
+                                    if old_user_accel is not None:
+                                        self.toolhead.user_max_accel = old_user_accel
+                                finally:
+                                    if state_saved:
+                                        self.gcode.run_script_from_command(
+                                            "RESTORE_GCODE_STATE NAME=_T_TEST_PA_STATE MOVE=0")
 
         if self.printer.is_shutdown():
             raise gcmd.error("PA calibration interrupted")
