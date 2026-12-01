@@ -2141,7 +2141,8 @@ class zmod_color:
             result = self.parse_printer_response(response_data)
 
             if auto_assign == 0:
-                default_values = [result[i]['ID'] if i < len(result) else result[-1]['ID'] for i in range(allowed_tool_count)] if result else [1] * allowed_tool_count
+                # Tn по умолчанию на свой слот n+1, если в нём есть филамент, иначе на заряженный слот по порядку
+                default_values = [i + 1 if any(str(s['ID']) == str(i + 1) for s in result) else (result[i]['ID'] if i < len(result) else result[-1]['ID']) for i in range(allowed_tool_count)] if result else [1] * allowed_tool_count
                 tools = []
                 for i in range(allowed_tool_count):
                     tools += [gcmd.get_int(f"T{i}", int(default_values[i]))]
@@ -2341,7 +2342,8 @@ class zmod_color:
             allowed_tool_count = gcmd.get_int('ALLOWED_TOOL_COUNT', self.get_allowed_tool_count(gcmd))
             result = self.parse_printer_response(response_data)
 
-            default_values = [result[i]['ID'] if i < len(result) else result[-1]['ID'] for i in range(allowed_tool_count)] if result else [1] * allowed_tool_count
+            # Tn по умолчанию на свой слот n+1, если в нём есть филамент, иначе на заряженный слот по порядку
+            default_values = [i + 1 if any(str(s['ID']) == str(i + 1) for s in result) else (result[i]['ID'] if i < len(result) else result[-1]['ID']) for i in range(allowed_tool_count)] if result else [1] * allowed_tool_count
 
             tools = []
             for i in range(allowed_tool_count):
@@ -2546,7 +2548,8 @@ class zmod_color:
             result = self.parse_printer_response(response_data)
 #            gcmd.respond_raw(json.dumps(response_data, indent=2))
 
-            default_values = [result[i]['ID'] if i < len(result) else result[-1]['ID'] for i in range(allowed_tool_count)] if result else [1] * allowed_tool_count
+            # Tn по умолчанию на свой слот n+1, если в нём есть филамент, иначе на заряженный слот по порядку
+            default_values = [i + 1 if any(str(s['ID']) == str(i + 1) for s in result) else (result[i]['ID'] if i < len(result) else result[-1]['ID']) for i in range(allowed_tool_count)] if result else [1] * allowed_tool_count
             tools = []
             for i in range(allowed_tool_count):
               tools += [gcmd.get_int(f"T{i}", int(default_values[i]))]
