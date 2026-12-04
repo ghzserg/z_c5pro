@@ -13,7 +13,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import time
 import zlib
 from pathlib import Path
 
@@ -145,14 +144,8 @@ def plan(f, sectors):
                 changes=changes, changed=changed)
 
 
-def check_zero(f, begin, end, skip=None, progress=False):
+def check_zero(f, begin, end, skip=None):
     """Проверяем диапазон [begin, end), пропуская только проверенную резервную GPT."""
-    total = end - begin
-    if skip:
-        total -= max(0, min(end, skip[1]+1) - max(begin, skip[0]))
-    checked = 0
-    next_percent = 5
-    started = time.monotonic() if progress else 0
     while begin < end:
         if skip and skip[0] <= begin <= skip[1]:
             begin = skip[1] + 1
@@ -163,15 +156,7 @@ def check_zero(f, begin, end, skip=None, progress=False):
         data = read_at(f, begin, (stop-begin)*BS)
         require(data.count(0) == len(data),
                 tr(f'Ненулевые данные в неразмеченной области LBA {begin}..{stop-1}; остановка', f'Nonzero data in unallocated area LBA {begin}..{stop-1}; stopping'))
-        checked += stop - begin
         begin = stop
-        if progress and total and checked * 100 >= next_percent * total:
-            percent = checked * 100 // total
-            speed = checked * BS / 2**20 / max(time.monotonic() - started, 0.001)
-            print(tr(f'Проверка: {percent}% ({checked*BS/2**30:.2f} / {total*BS/2**30:.2f} ГиБ), {speed:.1f} МиБ/с',
-                     f'Scan: {percent}% ({checked*BS/2**30:.2f} / {total*BS/2**30:.2f} GiB), {speed:.1f} MiB/s'),
-                  flush=True)
-            next_percent = (percent // 5 + 1) * 5
 
 
 def backup(f, p, directory, sectors):
@@ -274,6 +259,9 @@ def main():
             tr('Не найдены блочные устройства', 'Block devices not found'))
     require(sysnum('mmcblk0', 'queue/logical_block_size') == BS, tr('Поддерживаются только сектора 512 байт', 'Only 512-byte sectors are supported'))
     sectors = sysnum('mmcblk0', 'size')
+    require(sectors * BS >= 10_000_000_000,
+            tr(f'Расширение запрещено: eMMC {sectors*BS/10**9:.2f} ГБ, требуется не менее 10 ГБ.',
+               f'Expansion blocked: eMMC {sectors*BS/10**9:.2f} GB, at least 10 GB required.'))
     resize2fs = shutil.which('resize2fs') or '/sbin/resize2fs'
     require(os.access(resize2fs, os.X_OK), tr('Не найден resize2fs', 'resize2fs not found'))
     check_mounted()
@@ -325,12 +313,13 @@ def main():
             require(size == current,
                     tr('Размер раздела в ядре отличается от GPT.',
                        'Kernel partition size differs from GPT.'))
-            print(tr('Этап 2: проверка всей добавляемой области. Это может занять длительное время. Не выключайте принтер.',
-                     'Stage 2: checking the entire added area. This may take a long time. Do not power off the printer.'), flush=True)
-            check_zero(f, p['end']+1, p['new_table'], p['old_backup'], progress=True)
+            print(tr('Этап 2: повторная проверка служебных областей eMMC.',
+                     'Stage 2: rechecking reserved eMMC areas.'), flush=True)
+            if p['end'] < p['last']:
+                check_zero(f, p['end']+1, p['last']+1, p['old_backup'])
             check_zero(f, p['new_table'], sectors, p['old_backup'])
-            print(tr('Проверка завершена. Сохраняем резервную копию и записываем GPT.',
-                     'Check complete. Saving a backup and writing GPT.'), flush=True)
+            print(tr('Проверка завершена. Сохраняем резервную копию и записываем GPT. Не выключайте принтер.',
+                     'Check complete. Saving a backup and writing GPT. Do not power off the printer.'), flush=True)
             os.sync()
             backup(f, p, args.backup_dir, sectors)
             apply(f, p)
