@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zlib
 from pathlib import Path
 
@@ -144,8 +145,14 @@ def plan(f, sectors):
                 changes=changes, changed=changed)
 
 
-def check_zero(f, begin, end, skip=None):
+def check_zero(f, begin, end, skip=None, progress=False):
     """Проверяем диапазон [begin, end), пропуская только проверенную резервную GPT."""
+    total = end - begin
+    if skip:
+        total -= max(0, min(end, skip[1]+1) - max(begin, skip[0]))
+    checked = 0
+    next_percent = 5
+    started = time.monotonic() if progress else 0
     while begin < end:
         if skip and skip[0] <= begin <= skip[1]:
             begin = skip[1] + 1
@@ -156,7 +163,15 @@ def check_zero(f, begin, end, skip=None):
         data = read_at(f, begin, (stop-begin)*BS)
         require(data.count(0) == len(data),
                 tr(f'Ненулевые данные в неразмеченной области LBA {begin}..{stop-1}; остановка', f'Nonzero data in unallocated area LBA {begin}..{stop-1}; stopping'))
+        checked += stop - begin
         begin = stop
+        if progress and total and checked * 100 >= next_percent * total:
+            percent = checked * 100 // total
+            speed = checked * BS / 2**20 / max(time.monotonic() - started, 0.001)
+            print(tr(f'Проверка: {percent}% ({checked*BS/2**30:.2f} / {total*BS/2**30:.2f} ГиБ), {speed:.1f} МиБ/с',
+                     f'Scan: {percent}% ({checked*BS/2**30:.2f} / {total*BS/2**30:.2f} GiB), {speed:.1f} MiB/s'),
+                  flush=True)
+            next_percent = (percent // 5 + 1) * 5
 
 
 def backup(f, p, directory, sectors):
@@ -312,7 +327,7 @@ def main():
                        'Kernel partition size differs from GPT.'))
             print(tr('Этап 2: проверка всей добавляемой области. Это может занять длительное время. Не выключайте принтер.',
                      'Stage 2: checking the entire added area. This may take a long time. Do not power off the printer.'), flush=True)
-            check_zero(f, p['end']+1, p['new_table'], p['old_backup'])
+            check_zero(f, p['end']+1, p['new_table'], p['old_backup'], progress=True)
             check_zero(f, p['new_table'], sectors, p['old_backup'])
             print(tr('Проверка завершена. Сохраняем резервную копию и записываем GPT.',
                      'Check complete. Saving a backup and writing GPT.'), flush=True)
