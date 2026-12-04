@@ -566,6 +566,7 @@ class zmod_color:
         self.saved_temperature = 0.0
 
         self.active_tool_id = -2
+        self.dock_calibration_tool = None
         self.physical_pa = [99.0, 99.0, 99.0, 99.0]     # PA физических экструдеров
         self.pa_min   = config.getfloat('pa_min',   0.010, minval=0.01)
         self.pa_max   = config.getfloat('pa_max',   0.040, minval=0.02, maxval=0.100)
@@ -644,6 +645,7 @@ class zmod_color:
         self.gcode.register_command('_T_TEST_PA', self.cmd_TEST_PA)       # Подбор PA
         self.gcode.register_command('_T_PREPARE_RESTORE', self.cmd_T_PREPARE_RESTORE) # Включение всех перенаправлений для восстановления печати после перезагрузки
         self.gcode.register_command('_T_CALIBRATE_EXTRUDERS', self.cmd_T_CALIBRATE_EXTRUDERS)   # Калибровка экструдеров
+        self.gcode.register_command('_T_CALIBRATE_DOCK', self.cmd_T_CALIBRATE_DOCK) # Калибровка парковки
         self.gcode.register_command('_T_GOTO_TRASH', self.cmd_T_GOTO_TRASH)   # Перейти в корзину
 
         self.printer.register_event_handler("klippy:ready", self._handle_ready)
@@ -3796,6 +3798,163 @@ class zmod_color:
             gcmd.respond_raw(f"// T1: X={new_offsets['t1_offset_x']:.6f} Y={new_offsets['t1_offset_y']:.6f} Z={new_offsets['t1_offset_z']:.6f}")
             gcmd.respond_raw(f"// T2: X={new_offsets['t2_offset_x']:.6f} Y={new_offsets['t2_offset_y']:.6f} Z={new_offsets['t2_offset_z']:.6f}")
             gcmd.respond_raw(f"// T3: X={new_offsets['t3_offset_x']:.6f} Y={new_offsets['t3_offset_y']:.6f} Z={new_offsets['t3_offset_z']:.6f}")
+
+
+    # Калибровка парковочного положения по алгоритму родной прошивки
+    def cmd_T_CALIBRATE_DOCK(self, gcmd):
+        ru = self.lang == 'ru'
+        t = gcmd.get_int('T', None, minval=0, maxval=3)
+        confirm = gcmd.get_int('CONFIRM', 0, minval=0, maxval=1)
+        cancel = gcmd.get_int('CANCEL', 0, minval=0, maxval=1)
+        reactor = self.printer.get_reactor()
+        now = reactor.monotonic()
+        if (self.display or self.virtual_sd.is_active()
+                or self.printer.lookup_object('print_stats').get_status(now)['state']
+                in ('printing', 'paused')
+                or self.printer.lookup_object('pause_resume').get_status(now)['is_paused']):
+            raise gcmd.error("Калибровка доступна только в простое без родного экрана."
+                             if ru else "Calibration requires idle mode without the stock screen.")
+
+        if cancel:
+            self.dock_calibration_tool = None
+            gcmd.respond_raw("// action:prompt_end")
+            return
+
+        title = "Калибровка парковки" if ru else "Dock calibration"
+        cancel_button = "Отмена" if ru else "Cancel"
+        if t is None and not confirm and self.dock_calibration_tool is None:
+            gcmd.respond_raw("// action:prompt_end")
+            gcmd.respond_raw(f"// action:prompt_begin {title}")
+            msg = ("Выберите экструдер. Убедитесь, что стол опущен и сопла остыли."
+                   if ru else "Select a tool. Make sure the bed is lowered and the nozzles are cold.")
+            gcmd.respond_raw(f"// action:prompt_text {msg}")
+            for i in range(4):
+                gcmd.respond_raw(f"// action:prompt_button T{i}|_T_CALIBRATE_DOCK T={i}")
+            gcmd.respond_raw(f"// action:prompt_footer_button {cancel_button}|_T_CALIBRATE_DOCK CANCEL=1|secondary")
+            gcmd.respond_raw("// action:prompt_show")
+            return
+
+        if (t is None or (confirm and self.dock_calibration_tool != t)
+                or (not confirm and self.dock_calibration_tool is not None)):
+            raise gcmd.error("Неверный этап калибровки. Отмените и начните заново."
+                             if ru else "Invalid calibration stage. Cancel and start again.")
+
+        probes = [self.printer.lookup_object(f"hd_home {axis}", None) for axis in ("X", "Y")]
+        if not all(p is not None and callable(getattr(p, 'run_probe', None))
+                   and hasattr(p, 'position_offset') for p in probes):
+            raise gcmd.error("HDHOME X/Y недоступен." if ru else "HDHOME X/Y is unavailable.")
+        if None in self.home_objs or None in self.grab_objs:
+            raise gcmd.error("Датчики инструментов недоступны." if ru else "Tool sensors are unavailable.")
+        for i in range(4):
+            name = "extruder" if i == 0 else f"extruder{i}"
+            status = self.printer.lookup_object(name).get_status(now)
+            if status['target'] > 0 or status['temperature'] >= 50:
+                raise gcmd.error("Отключите нагрев и дождитесь остывания всех сопел."
+                                 if ru else "Turn off heating and allow all nozzles to cool.")
+
+        if not confirm:
+            if self._get_active_extruder(gcmd) != -1:
+                raise gcmd.error("Все экструдеры должны быть припаркованы."
+                                 if ru else "All tools must be parked.")
+            self.gcode.run_script_from_command("M400\nM18\nMOTOR_RELEASE\nG4 P2000\nM400")
+            self.dock_calibration_tool = t
+            gcmd.respond_raw("// action:prompt_end")
+            gcmd.respond_raw(f"// action:prompt_begin {title} T{t}")
+            msg = (f"Вручную переместите каретку к T{t} до упора. Убедитесь, что стол опущен. Уберите руки из принтера."
+                   if ru else f"Move the carriage by hand fully onto T{t}. Make sure the bed is lowered. Remove your hands from the printer.")
+            gcmd.respond_raw(f"// action:prompt_text {msg}")
+            gcmd.respond_raw(f"// action:prompt_footer_button {cancel_button}|_T_CALIBRATE_DOCK CANCEL=1|secondary")
+            start = "Начать" if ru else "Start"
+            gcmd.respond_raw(f"// action:prompt_footer_button {start}|_T_CALIBRATE_DOCK T={t} CONFIRM=1|primary")
+            gcmd.respond_raw("// action:prompt_show")
+            return
+
+        if self.toolhead.get_status(now)['homed_axes']:
+            raise gcmd.error("Координаты изменились. Отмените и начните заново."
+                             if ru else "Coordinates have changed. Cancel and start again.")
+        if not self._check_dock_seated(gcmd, t):
+            raise gcmd.error(f"Установите каретку на T{t} до упора."
+                             if ru else f"Seat the carriage fully onto T{t}.")
+
+        suffix = "" if t == 0 else str(t)
+        x_key, y_key = f"x_check_pos{suffix}", f"y_check_pos{suffix}"
+        with open(FFCONFIG + 'extruder.json', 'r', encoding='utf-8') as file:
+            ext_cfg = json.loads(re.sub(r'/\*.*?\*/', '', file.read(), flags=re.DOTALL))
+        old_x, old_y = float(ext_cfg[x_key]), float(ext_cfg[y_key])
+        start_y = 80.0 + 50.0 * t
+        self.dock_calibration_tool = None
+        gcmd.respond_raw("// action:prompt_end")
+
+        try:
+            self.gcode.run_script_from_command(
+                "BED_MESH_CLEAR FROM=_T_CALIBRATE_DOCK\n"
+                "MOTOR_GRAB\nG4 P1000\nMOTOR_GRAB2\nG4 P2000\nM400")
+            if not self._check_dock_seated(gcmd, t):
+                raise gcmd.error("Ошибка захвата." if ru else "Tool grab failed.")
+
+            # Временные координаты; manual_move исключает G92, offset и коррекции.
+            self.gcode.run_script_from_command(f"SET_KINEMATIC_POSITION X=295 Y={start_y}")
+            self.toolhead.manual_move([245.0, None], 40.0)
+            self.toolhead.wait_moves()
+            reactor.pause(reactor.monotonic() + 0.1)
+            if self._get_active_extruder(gcmd) != t:
+                raise gcmd.error("Ошибка захвата." if ru else "Tool grab failed.")
+
+            measured = []
+            for i, (probe, approach, target) in enumerate(zip(
+                    probes, ([5.0, None], [None, 35.0]), (-5.0, 0.0))):
+                self.toolhead.manual_move(approach, 100.0)
+                self.toolhead.wait_moves()
+                old_offset = probe.position_offset
+                try:
+                    probe.position_offset = target
+                    pos = probe.run_probe(gcmd)
+                finally:
+                    probe.position_offset = old_offset
+                # При таймауте HDHOME может вернуть [9999, 0, 0].
+                if not pos or not -5.0 < pos[0] < 5.0 or (i == 1 and not 0.0 < pos[1] < 35.0):
+                    raise gcmd.error("Некорректный результат HDHOME."
+                                     if ru else "Invalid HDHOME result.")
+                measured.append(pos[i])
+
+            park_x, park_y = 295.0 - measured[0], start_y - measured[1]
+            self.toolhead.manual_move([240.0, None], 200.0)
+            self.toolhead.manual_move([None, start_y], 200.0)
+            self.toolhead.manual_move([295.0, None], 50.0)
+            self.toolhead.wait_moves()
+            reactor.pause(reactor.monotonic() + 0.1)
+            if not self._check_dock_seated(gcmd, t):
+                raise gcmd.error(f"T{t} не установлен в держатель."
+                                 if ru else f"T{t} is not seated in its dock.")
+
+            self.gcode.run_script_from_command("MOTOR_RELEASE\nG4 P2000\nMOTOR_STOP\nM400")
+            self.toolhead.manual_move([240.0, None], 200.0)
+            self.toolhead.wait_moves()
+            reactor.pause(reactor.monotonic() + 0.1)
+            if self._get_active_extruder(gcmd) != -1:
+                raise gcmd.error("Каретка не пуста." if ru else "Carriage is not empty.")
+        finally:
+            # При ошибке не возвращаем инструмент вслепую и не открываем захват.
+            self.active_tool_id = -2
+            if not self.printer.is_shutdown():
+                self.gcode.run_script_from_command("M18")
+
+        self._write_to_extruder_json(gcmd, {x_key: park_x, y_key: park_y})
+        self.active_tool_id = -1
+        gcmd.respond_raw(f"// [DOCK CALIB] T{t}: HDHOME X={measured[0]:.6f} Y={measured[1]:.6f}")
+        gcmd.respond_raw(f"// action:prompt_begin {title} T{t}")
+        gcmd.respond_raw("// action:prompt_text " + ("Калибровка завершена." if ru else "Calibration complete."))
+        for axis, old, new in (("X", old_x, park_x), ("Y", old_y, park_y)):
+            delta_log = f"{new-old:+.6f}" if round(new-old, 6) else "0.000000"
+            delta_ui = f"{new-old:+.3f}" if round(new-old, 3) else "0.000"
+            gcmd.respond_raw(f"// [DOCK CALIB] {axis}: {old:.6f} -> {new:.6f}, delta={delta_log}")
+            delta = "дельта" if ru else "delta"
+            gcmd.respond_raw(f"// action:prompt_text {axis}: {old:.3f} -> {new:.3f} ({delta} {delta_ui})")
+        close = "Закрыть" if ru else "Close"
+        next_button = "Следующий" if ru else "Next"
+        gcmd.respond_raw(f"// action:prompt_footer_button {close}|RESPOND TYPE=command MSG=action:prompt_end|secondary")
+        gcmd.respond_raw(f"// action:prompt_footer_button {next_button}|_T_CALIBRATE_DOCK|primary")
+        gcmd.respond_raw("// action:prompt_show")
 
 def load_config(config):
     return zmod_color(config)

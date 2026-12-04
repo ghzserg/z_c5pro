@@ -547,6 +547,15 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "visible": true
         },
         {
+            "alias": "Калибровка парковки",
+            "categoryId": "244d667b-c410-4e01-9bf1-e8e0b9deabe2",
+            "color": "",
+            "disabledWhilePrinting": true,
+            "name": "calibrate_dock",
+            "order": 13,
+            "visible": true
+        },
+        {
             "alias": "Калибровка VFA",
             "categoryId": "244d667b-c410-4e01-9bf1-e8e0b9deabe2",
             "color": "",
@@ -1003,6 +1012,14 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
                "color" : "group",
                "name" : "CALIBRATE_EXTRUDERS",
                "pos" : 7,
+               "showInPause" : false,
+               "showInPrinting" : false,
+               "showInStandby" : true
+            },
+            {
+               "color" : "group",
+               "name" : "CALIBRATE_DOCK",
+               "pos" : 11,
                "showInPause" : false,
                "showInPrinting" : false,
                "showInStandby" : true
@@ -1592,6 +1609,9 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('gupp
             "hidden": true
         },
         "CALIBRATE_EXTRUDERS": {
+            "hidden": true
+        },
+        "CALIBRATE_DOCK": {
             "hidden": true
         },
         "CALIBRATE_VFA": {
