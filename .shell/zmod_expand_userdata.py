@@ -4,6 +4,7 @@
 import argparse
 import datetime
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -11,6 +12,7 @@ import stat
 import struct
 import subprocess
 import sys
+import tempfile
 import zlib
 from pathlib import Path
 
@@ -22,6 +24,7 @@ NAMES = ['kernel', 'rootfs', 'kernel2', 'rootfs2', 'ota', 'usershare', 'userdata
 STOCK = [(2048, 18431), (18432, 223231), (223232, 239615),
          (239616, 444415), (444416, 446463), (446464, 2543615)]
 LANG = 'en'
+CHECK_FILE = Path('/run/zmod-expand-emmc-check')
 
 
 def tr(ru, en):
@@ -244,7 +247,11 @@ def main():
     ap = argparse.ArgumentParser(description=tr(
         'Экспериментальное расширение userdata (eMMC)',
         'Experimental userdata expansion (eMMC)'))
-    ap.add_argument('--apply', action='store_true', help=tr('Записать GPT и расширить ext4', 'Write GPT or expand ext4 after reboot'))
+    stage = ap.add_mutually_exclusive_group()
+    stage.add_argument('--expand-gpt', action='store_true',
+                       help=tr('Расширить GPT после диагностики', 'Expand GPT after diagnostics'))
+    stage.add_argument('--expand-ext4', action='store_true',
+                       help=tr('Расширить ext4 после перезагрузки', 'Expand ext4 after reboot'))
     ap.add_argument('--backup-dir', default='/opt/config/mod_data', help=tr('Каталог для копии GPT (лучше внешний носитель)', 'GPT backup directory (external media recommended)'))
     args = ap.parse_args()
     require(os.geteuid() == 0, tr('Нужны права root', 'Root privileges required'))
@@ -255,7 +262,7 @@ def main():
     resize2fs = shutil.which('resize2fs') or '/sbin/resize2fs'
     require(os.access(resize2fs, os.X_OK), tr('Не найден resize2fs', 'resize2fs not found'))
     check_mounted()
-    with open(DISK, 'r+b' if args.apply else 'rb', buffering=0) as f:
+    with open(DISK, 'r+b' if args.expand_gpt else 'rb', buffering=0) as f:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         p = plan(f, sectors)
         # Не трогаем незнакомую заводскую разметку.
@@ -273,31 +280,86 @@ def main():
         require(blocks * blocksize <= size*BS, tr('Размер ext4 больше раздела в ядре', 'ext4 exceeds kernel partition size'))
         print(tr(f'eMMC: {sectors*BS/2**30:.2f} ГиБ; userdata: {current*BS/2**30:.2f} -> {target*BS/2**30:.2f} ГиБ', f'eMMC: {sectors*BS/2**30:.2f} GiB; userdata: {current*BS/2**30:.2f} -> {target*BS/2**30:.2f} GiB'))
         print(tr(f'GPT: LBA {start}..{p["end"]} -> {start}..{p["new_last"]}; ext4: {blocks*blocksize/2**30:.2f} ГиБ', f'GPT: LBA {start}..{p["end"]} -> {start}..{p["new_last"]}; ext4: {blocks*blocksize/2**30:.2f} GiB'))
-        if p['changed']:
-            # Не уничтожаем неизвестные данные в старой зарезервированной области.
-            if p['end'] < p['last']:
-                check_zero(f, p['end']+1, p['last']+1, p['old_backup'])
+        # Отметка диагностики действует до перезагрузки и только для проверенной GPT.
+        token = hashlib.sha256(read_at(f, 0, 2*BS) + entries +
+                               struct.pack('<Q', sectors)).hexdigest()
+        if args.expand_ext4:
+            require(not p['changed'],
+                    tr('Этап 2 не завершён. Выполните EXPAND_EMMC EXPAND_GPT=1 после диагностики.',
+                       'Stage 2 is incomplete. Run EXPAND_EMMC EXPAND_GPT=1 after diagnostics.'))
+            require(size == target,
+                    tr('Перезагрузите принтер перед этапом 3: EXPAND_EMMC EXPAND_EXT4=1.',
+                       'Reboot the printer before stage 3: EXPAND_EMMC EXPAND_EXT4=1.'))
+        elif args.expand_gpt:
+            if not p['changed']:
+                print(tr('Этап 2 уже выполнен. GPT расширена.',
+                         'Stage 2 is already complete. GPT is expanded.'))
+                if size != target:
+                    print(tr('Перезагрузите принтер.',
+                             'Reboot the printer.'))
+                print(tr('Следующий этап: EXPAND_EMMC EXPAND_EXT4=1',
+                         'Next stage: EXPAND_EMMC EXPAND_EXT4=1'))
+                return 0
+            try:
+                checked = CHECK_FILE.read_text().strip() == token
+            except OSError:
+                checked = False
+            require(checked,
+                    tr('Этап 1 не завершён. Сначала выполните EXPAND_EMMC.',
+                       'Stage 1 is incomplete. Run EXPAND_EMMC first.'))
+            require(size == current,
+                    tr('Размер раздела в ядре отличается от GPT.',
+                       'Kernel partition size differs from GPT.'))
+            print(tr('Этап 2: проверка всей добавляемой области. Это может занять длительное время. Не выключайте принтер.',
+                     'Stage 2: checking the entire added area. This may take a long time. Do not power off the printer.'), flush=True)
+            check_zero(f, p['end']+1, p['new_table'], p['old_backup'])
             check_zero(f, p['new_table'], sectors, p['old_backup'])
-            if args.apply:
-                print(tr('Проверка всей добавляемой области; не выключайте принтер.',
-                         'Checking the entire added area; do not power off the printer.'), flush=True)
-                check_zero(f, p['end']+1, p['new_table'], p['old_backup'])
-        if not args.apply:
-            print(tr('Только проверка. Сделайте внешнюю резервную копию данных. Возможна потеря данных при штатном обновлении прошивки. Для записи: EXPAND_EMMC CONFIRM=1 или --apply.',
-                     'Read-only check. Back up your data externally. Stock firmware updates may cause data loss. To write: EXPAND_EMMC CONFIRM=1 or --apply.'))
-            return 0
-        if p['changed']:
+            print(tr('Проверка завершена. Сохраняем резервную копию и записываем GPT.',
+                     'Check complete. Saving a backup and writing GPT.'), flush=True)
             os.sync()
             backup(f, p, args.backup_dir, sectors)
             apply(f, p)
-            require(not plan(f, sectors)['changed'], tr('Проверка записанной GPT не пройдена', 'Written GPT verification failed'))
-            print(tr('GPT записана и проверена. Перезагрузите принтер, затем повторите EXPAND_EMMC CONFIRM=1. ext4 не изменена.',
-                     'GPT written and verified. Reboot the printer, then repeat EXPAND_EMMC CONFIRM=1. ext4 is unchanged.'), flush=True)
+            require(not plan(f, sectors)['changed'],
+                    tr('Проверка записанной GPT не пройдена', 'Written GPT verification failed'))
+            CHECK_FILE.unlink(missing_ok=True)
+            print(tr('Этап 2 успешно завершён. GPT записана и проверена. ext4 не изменена.',
+                     'Stage 2 completed successfully. GPT written and verified. ext4 is unchanged.'))
+            print(tr('Перезагрузите принтер, затем выполните EXPAND_EMMC EXPAND_EXT4=1.',
+                     'Reboot the printer, then run EXPAND_EMMC EXPAND_EXT4=1.'), flush=True)
             return 0
-        if size != target:
-            print(tr('Перезагрузите принтер, затем повторите EXPAND_EMMC CONFIRM=1. ext4 не изменена.',
-                     'Reboot the printer, then repeat EXPAND_EMMC CONFIRM=1. ext4 is unchanged.'), flush=True)
-            return 2
+        else:
+            if p['changed']:
+                CHECK_FILE.unlink(missing_ok=True)
+                require(size == current,
+                        tr('Размер раздела в ядре отличается от GPT.',
+                           'Kernel partition size differs from GPT.'))
+                print(tr('Этап 1: проверка GPT и служебных областей eMMC.',
+                         'Stage 1: checking GPT and reserved eMMC areas.'), flush=True)
+                if p['end'] < p['last']:
+                    check_zero(f, p['end']+1, p['last']+1, p['old_backup'])
+                check_zero(f, p['new_table'], sectors, p['old_backup'])
+                with tempfile.NamedTemporaryFile(mode='w', dir=CHECK_FILE.parent,
+                                                 prefix='zmod-expand-emmc-', delete=False) as out:
+                    out.write(token)
+                os.replace(out.name, CHECK_FILE)
+                print(tr('Этап 1 успешно завершён. eMMC не изменена.',
+                         'Stage 1 completed successfully. eMMC is unchanged.'))
+                print(tr('Сделайте внешнюю резервную копию данных. Штатное обновление прошивки может привести к потере данных.',
+                         'Back up your data externally. Stock firmware updates may cause data loss.'))
+                print(tr('Следующий этап: EXPAND_EMMC EXPAND_GPT=1',
+                         'Next stage: EXPAND_EMMC EXPAND_GPT=1'))
+            elif size != target:
+                print(tr('Этап 2 выполнен. Перезагрузите принтер, затем выполните EXPAND_EMMC EXPAND_EXT4=1.',
+                         'Stage 2 is complete. Reboot the printer, then run EXPAND_EMMC EXPAND_EXT4=1.'))
+            elif blocks < target*BS//blocksize:
+                print(tr('Этап 2 выполнен. Следующий этап: EXPAND_EMMC EXPAND_EXT4=1',
+                         'Stage 2 is complete. Next stage: EXPAND_EMMC EXPAND_EXT4=1'))
+            else:
+                print(tr('Все этапы уже выполнены. GPT и ext4 расширены.',
+                         'All stages are already complete. GPT and ext4 are expanded.'))
+            return 0
+        print(tr('Этап 3: расширение ext4. Не выключайте принтер.',
+                 'Stage 3: expanding ext4. Do not power off the printer.'), flush=True)
         require(kernel_geometry() == (start, target), tr('Неверный размер раздела после обновления', 'Unexpected partition size after update'))
         blocks, blocksize = ext4_geometry()
         if blocks < target*BS//blocksize:
@@ -306,7 +368,10 @@ def main():
             os.sync()
         blocks, blocksize = ext4_geometry()
         require(blocks == target*BS//blocksize, tr('ext4 не достигла ожидаемого размера', 'ext4 did not reach expected size'))
-        print(tr(f'Готово: ext4 {blocks*blocksize/2**30:.2f} ГиБ.', f'Done: ext4 {blocks*blocksize/2**30:.2f} GiB.'))
+        print(tr(f'Этап 3 успешно завершён. ext4: {blocks*blocksize/2**30:.2f} ГиБ.',
+                 f'Stage 3 completed successfully. ext4: {blocks*blocksize/2**30:.2f} GiB.'))
+        print(tr('Все этапы выполнены. eMMC расширена.',
+                 'All stages are complete. eMMC is expanded.'), flush=True)
         return 0
 
 
