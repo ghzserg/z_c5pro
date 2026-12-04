@@ -183,7 +183,8 @@ def backup(f, p, directory, sectors):
         os.fsync(dfd)
     finally:
         os.close(dfd)
-    print(tr('Резервная копия GPT:', 'GPT backup:'), dest, flush=True)
+    display_path = dest.relative_to('/opt/config') if Path('/opt/config') in dest.parents else dest.name
+    print(tr('Резервная копия GPT:', 'GPT backup:'), display_path, flush=True)
 
 
 def apply(f, p):
