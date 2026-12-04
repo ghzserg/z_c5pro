@@ -3945,9 +3945,11 @@ class zmod_color:
         gcmd.respond_raw(f"// action:prompt_begin {title} T{t}")
         gcmd.respond_raw("// action:prompt_text " + ("Калибровка завершена." if ru else "Calibration complete."))
         for axis, old, new in (("X", old_x, park_x), ("Y", old_y, park_y)):
-            gcmd.respond_raw(f"// [DOCK CALIB] {axis}: {old:.6f} -> {new:.6f}, delta={new-old:+.6f}")
+            delta_log = f"{new-old:+.6f}" if round(new-old, 6) else "0.000000"
+            delta_ui = f"{new-old:+.3f}" if round(new-old, 3) else "0.000"
+            gcmd.respond_raw(f"// [DOCK CALIB] {axis}: {old:.6f} -> {new:.6f}, delta={delta_log}")
             delta = "дельта" if ru else "delta"
-            gcmd.respond_raw(f"// action:prompt_text {axis}: {old:.3f} -> {new:.3f} ({delta} {new-old:+.3f})")
+            gcmd.respond_raw(f"// action:prompt_text {axis}: {old:.3f} -> {new:.3f} ({delta} {delta_ui})")
         close = "Закрыть" if ru else "Close"
         next_button = "Следующий" if ru else "Next"
         gcmd.respond_raw(f"// action:prompt_footer_button {close}|RESPOND TYPE=command MSG=action:prompt_end|secondary")
