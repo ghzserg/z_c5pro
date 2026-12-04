@@ -259,6 +259,9 @@ def main():
             tr('Не найдены блочные устройства', 'Block devices not found'))
     require(sysnum('mmcblk0', 'queue/logical_block_size') == BS, tr('Поддерживаются только сектора 512 байт', 'Only 512-byte sectors are supported'))
     sectors = sysnum('mmcblk0', 'size')
+    require(sectors * BS >= 10_000_000_000,
+            tr(f'Расширение запрещено: eMMC {sectors*BS/10**9:.2f} ГБ, требуется не менее 10 ГБ.',
+               f'Expansion blocked: eMMC {sectors*BS/10**9:.2f} GB, at least 10 GB required.'))
     resize2fs = shutil.which('resize2fs') or '/sbin/resize2fs'
     require(os.access(resize2fs, os.X_OK), tr('Не найден resize2fs', 'resize2fs not found'))
     check_mounted()
@@ -310,12 +313,13 @@ def main():
             require(size == current,
                     tr('Размер раздела в ядре отличается от GPT.',
                        'Kernel partition size differs from GPT.'))
-            print(tr('Этап 2: проверка всей добавляемой области. Это может занять длительное время. Не выключайте принтер.',
-                     'Stage 2: checking the entire added area. This may take a long time. Do not power off the printer.'), flush=True)
-            check_zero(f, p['end']+1, p['new_table'], p['old_backup'])
+            print(tr('Этап 2: повторная проверка служебных областей eMMC.',
+                     'Stage 2: rechecking reserved eMMC areas.'), flush=True)
+            if p['end'] < p['last']:
+                check_zero(f, p['end']+1, p['last']+1, p['old_backup'])
             check_zero(f, p['new_table'], sectors, p['old_backup'])
-            print(tr('Проверка завершена. Сохраняем резервную копию и записываем GPT.',
-                     'Check complete. Saving a backup and writing GPT.'), flush=True)
+            print(tr('Проверка завершена. Сохраняем резервную копию и записываем GPT. Не выключайте принтер.',
+                     'Check complete. Saving a backup and writing GPT. Do not power off the printer.'), flush=True)
             os.sync()
             backup(f, p, args.backup_dir, sectors)
             apply(f, p)
