@@ -99,6 +99,15 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "visible": true
         },
         {
+            "alias": "Expand eMMC (experimental)",
+            "categoryId": "0077449b-cd10-4059-aebd-bf17be6cb270",
+            "color": "#ff0000",
+            "disabledWhilePrinting": true,
+            "name": "expand_emmc",
+            "order": 18,
+            "visible": true
+        },
+        {
             "alias": "",
             "categoryId": "09a46273-5af4-4fc4-b232-442934c1e810",
             "color": "",
