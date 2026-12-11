@@ -15,6 +15,10 @@ _REGEX_T_VALUE = re.compile(rb'T(\d+)')
 _REGEX_S_VALUE = re.compile(rb'S(\d+)')
 _REGEX_SET_VELOCITY = re.compile(rb'SET_VELOCITY_LIMIT')
 _REGEX_SET_PA = re.compile(rb'SET_PRESSURE_ADVANCE')
+_REGEX_M220 = re.compile(
+    rb'(?:N[0-9]+\s*)?M\s*220\s*(?=[A-Z_*/;]|$)', re.I)
+_REGEX_CHAMBER_CMD = re.compile(
+    rb'(?:N[0-9]+\s*)?M\s*(141|191|106)\s*(?=[A-Z_*/;]|$)', re.I)
 
 DEFAULT_ERROR_GCODE = """
 {% if 'heaters' in printer %}
@@ -31,6 +35,9 @@ FIND_NO = 3
 FIND_PRINT_END = 4
 
 class VirtualSD:
+    PA_ADVANCE_MAX = 1.0
+    PA_ADVANCE_SENTINEL = 99.0
+
     def __init__(self, config):
         self.printer = config.get_printer()
         self.printer.register_event_handler("klippy:shutdown",
@@ -51,6 +58,7 @@ class VirtualSD:
         self.print_channel = 0
         self.speed_factor = 100
         self.speed_factor_enable = 0
+        self.jump_m220_flag = 0
         self.change_filament = False
         self.enable_ffm = False
         self.channel_x = 0.0;
@@ -69,6 +77,9 @@ class VirtualSD:
         self.pa_value_t3 = 99.0
         self.m104 = b"M104"
         self.m109 = b"M109"
+        self.chamber_heat = False
+        self.ignore_fan_when_chamberHeat = config.getboolean(
+            'ignore_fan_when_chamberHeat', True)
         self.set_velocity_limit = ""
         self.channel_pause_z = "0.0";
         self.channel_pause_x = "0.0";
@@ -147,11 +158,20 @@ class VirtualSD:
             "SET_FAN_M106P2", self.cmd_SET_FAN_M106P2,
             desc=self.cmd_SET_FAN_M106P2_help)
         self.gcode.register_command(
+            "SET_FAN_CHAMBER", self.cmd_SET_FAN_M106P2,
+            desc=self.cmd_SET_FAN_M106P2_help)
+        self.gcode.register_command(
             "SET_FAN_M106", self.cmd_SET_FAN_M106,
             desc=self.cmd_SET_FAN_M106_help)
         self.gcode.register_command(
             "SET_SPEED_PERCENT", self.cmd_SET_SPEED_PERCENT,
             desc=self.cmd_SET_SPEED_PERCENT_help)    
+        self.gcode.register_command(
+            "SDCARD_SET_JUMP_M220", self.cmd_SET_JUMP_M220,
+            desc=self.cmd_SET_JUMP_M220_help)
+        self.gcode.register_command(
+            "SDCARD_SET_AUTO_FEED_EX", self.cmd_SDCARD_SET_AUTO_FEED_EX,
+            desc=self.cmd_SDCARD_SET_AUTO_FEED_EX_help)
     def handle_shutdown(self):
         if self.work_timer is not None:
             self.must_pause_work = True
@@ -309,6 +329,14 @@ class VirtualSD:
         index = gcmd.get_int('INDEX')
         ex = gcmd.get("EXTRUDER")
         self.gcode_ex_used_changed[index] = ex
+    def cmd_SDCARD_SET_AUTO_FEED_EX(self, gcmd):
+        src = gcmd.get("SRC")
+        target = gcmd.get("TARGET")
+        # Заменяем все назначения исходной физической катушки.
+        for index, ex in enumerate(self.gcode_ex_used_changed):
+            if ex == src:
+                self.gcode_ex_used_changed[index] = target
+    cmd_SDCARD_SET_AUTO_FEED_EX_help = "reset extruder from auto feed used_changed[]"
     cmd_SDCARD_SET_NEED_CHECK_EX_help = "enable check extrude when print"
     def cmd_SDCARD_SET_NEED_CHECK_EX(self, gcmd):
         enable = gcmd.get_int('CHECK')
@@ -328,12 +356,23 @@ class VirtualSD:
         if enable == 1:
             self.enable_ffm = True
     def cmd_SET_PA_ADVANCE(self, gcmd):
-        self.pa_value_t0 = gcmd.get_float('T0')
-        self.pa_value_t1 = gcmd.get_float('T1')
-        self.pa_value_t2 = gcmd.get_float('T2')
-        self.pa_value_t3 = gcmd.get_float('T3')
+        self.pa_value_t0 = self._sanitize_pa_value(gcmd.get_float('T0'), 'T0')
+        self.pa_value_t1 = self._sanitize_pa_value(gcmd.get_float('T1'), 'T1')
+        self.pa_value_t2 = self._sanitize_pa_value(gcmd.get_float('T2'), 'T2')
+        self.pa_value_t3 = self._sanitize_pa_value(gcmd.get_float('T3'), 'T3')
         self.pa_enable = gcmd.get_int('ENABLE')
         logging.info("set advance pa_value: (%f), (%f), (%f), (%f)",self.pa_value_t0,self.pa_value_t1,self.pa_value_t2,self.pa_value_t3)
+
+    def _sanitize_pa_value(self, value, name):
+        # Значения > 10 означают использование PA из G-code.
+        if 10.0 < value < float('inf'):
+            return value
+        if 0.0 <= value <= self.PA_ADVANCE_MAX:
+            return value
+        # Некорректный PA не должен переопределять значение из G-code.
+        logging.info("virtual_sdcard: PA %s=%s out of range, "
+                     "fallback to sentinel (no override)", name, value)
+        return self.PA_ADVANCE_SENTINEL
     cmd_SET_PA_ADVANCE_help = "print change pa value"
     def cmd_SET_FAN_M106P2(self, gcmd):
         self.adjust_M106P2 = gcmd.get_int('ADJUSTED')
@@ -347,6 +386,9 @@ class VirtualSD:
         self.speed_factor = gcmd.get_int('PERCENT')
         self.speed_factor_enable = gcmd.get_int('ENABLE')
     cmd_SET_SPEED_PERCENT_help = "print change speed M220 Sxx"
+    def cmd_SET_JUMP_M220(self, gcmd):
+        self.jump_m220_flag = gcmd.get_int('ENABLE')
+    cmd_SET_JUMP_M220_help = "set jump M220 Sxx gcode flag"
     def cmd_M20(self, gcmd):
         # List SD card
         files = self.get_file_list()
@@ -392,6 +434,8 @@ class VirtualSD:
         self.current_file = f
         self.file_position = 0
         self.file_size = fsize
+        # Сбрасываем состояние только при загрузке нового файла, не при RESUME.
+        self.chamber_heat = False
         self.print_stats.set_current_file(filename)
     def cmd_M24(self, gcmd):
         # Start/resume SD print
@@ -771,6 +815,40 @@ class VirtualSD:
                         logging.exception(
                             "virtual_sdcard pending feedrate flush")
                     pending_feedrate = None
+                chamber_target = None
+                skip_chamber_fan = False
+                if (self.ignore_fan_when_chamberHeat
+                    and c0 in (b'M', b'm', b'N', b'n')):
+                    chamber_cmd = _REGEX_CHAMBER_CMD.match(raw)
+                    if chamber_cmd:
+                        # Используем те же границы параметров, что и Klipper.
+                        parts = self.gcode.args_r.split(
+                            raw.split(b';', 1)[0].decode(errors='replace').upper())
+                        params = dict(zip(parts[1::2], parts[2::2]))
+                        if chamber_cmd.group(1) == b'106':
+                            if self.chamber_heat:
+                                try:
+                                    skip_chamber_fan = int(params.get('P', '-1')) == 3
+                                except ValueError:
+                                    pass
+                        else:
+                            try:
+                                target = float(params.get('S', '-1'))
+                            except ValueError:
+                                pass
+                            else:
+                                if 0.0 <= target < float('inf'):
+                                    chamber_target = target
+                # Пропускаем команды только из файла, не из интерфейсов.
+                if (skip_chamber_fan or
+                    (self.jump_m220_flag and c0 in (b'M', b'm', b'N', b'n')
+                     and _REGEX_M220.match(raw))):
+                    self.file_position = self.next_file_position
+                    self.cmd_from_sd = False
+                    if self.reactor.monotonic() - batch_start >= SD_WORK_BATCH_TIME:
+                        self.reactor.pause(self.reactor.NOW)
+                        batch_start = self.reactor.monotonic()
+                    continue
                 if c0 == b"S":
                     if _REGEX_SET_VELOCITY.search(line):
                         self.set_velocity_limit = line.decode().rstrip()
@@ -953,7 +1031,12 @@ class VirtualSD:
                     pending_feedrate = None
                 if not fast_ok:
                     try:
+                        # Отключаем вытяжку до M191, который может ждать нагрева.
+                        if chamber_target is not None and chamber_target > 0.0:
+                            self.gcode.run_script("M106 P3 S0")
                         self.gcode.run_script(line.decode())
+                        if chamber_target is not None:
+                            self.chamber_heat = chamber_target > 0.0
                     except self.gcode.error as e:
                         error_message = str(e)
                         try:
