@@ -3667,6 +3667,7 @@ class zmod_color:
 
         # 0. Снять инструмент, HOME, обнулить offset
         script = [
+            "_DISABLE_SENSOR",
             "G28",
             "G90",
             "BED_MESH_CLEAR FROM=_T_CALIBRATE_EXTRUDERS",
