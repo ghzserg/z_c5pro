@@ -53,6 +53,7 @@ class VirtualSD:
         self.reactor = self.printer.get_reactor()
         self.must_pause_work = self.cmd_from_sd = False
         self.next_file_position = 0
+        self.toolchange_object = None
         self.work_timer = None
         self.load_channel = 0
         self.print_channel = 0
@@ -266,6 +267,7 @@ class VirtualSD:
             self.current_file = None
             self.change_filament = False
             self.print_stats.note_cancel()
+        self.toolchange_object = None
         self.file_position = self.file_size = 0
     # G-Code commands
     def cmd_error(self, gcmd):
@@ -275,6 +277,7 @@ class VirtualSD:
             self.do_pause()
             self.current_file.close()
             self.current_file = None
+        self.toolchange_object = None
         self.file_position = self.file_size = 0
         self.print_stats.reset()
         self.printer.send_event("virtual_sdcard:reset_file")
@@ -434,6 +437,7 @@ class VirtualSD:
         self.current_file = f
         self.file_position = 0
         self.file_size = fsize
+        self.toolchange_object = None
         # Сбрасываем состояние только при загрузке нового файла, не при RESUME.
         self.chamber_heat = False
         self.print_stats.set_current_file(filename)
@@ -448,6 +452,8 @@ class VirtualSD:
         if self.work_timer is not None:
             raise gcmd.error("SD busy")
         pos = gcmd.get_int('S', minval=0)
+        if pos != self.file_position:
+            self.toolchange_object = None
         self.file_position = pos
     def cmd_M27(self, gcmd):
         # Report SD print status
@@ -947,13 +953,15 @@ class VirtualSD:
                             self.find_next_active_channel(seek_pos, lines, partial_input, clean_t)
                         # end
                         self.print_channel = int(clean_t[1:].decode())
-                        if self.print_channel != self.load_channel:
+                        channel_changed = self.print_channel != self.load_channel
+                        if channel_changed:
                             curtime = self.reactor.monotonic()
                             current_object = None
                             exclude_object = self.printer.lookup_object('exclude_object', None)
                             if exclude_object is not None:
                                 current_object = exclude_object.get_status(curtime)['current_object']
                             if current_object:
+                                self.toolchange_object = current_object
                                 self.gcode.run_script_from_command("EXCLUDE_OBJECT_END NAME={}".format(current_object))
                             self.gcode.run_script("M400")
                             self.change_filament = True
@@ -964,8 +972,12 @@ class VirtualSD:
                                 self.reactor.pause(self.reactor.monotonic() + 0.05)
                             if self.must_pause_work:
                                 break;
-                            if current_object:
-                                self.gcode.run_script_from_command("EXCLUDE_OBJECT_START NAME={}".format(current_object))
+                        # После RESUME та же T может уже не требовать смены.
+                        current_object = self.toolchange_object
+                        if current_object:
+                            self.gcode.run_script_from_command("EXCLUDE_OBJECT_START NAME={}".format(current_object))
+                            self.toolchange_object = None
+                        if channel_changed:
                             self.gcode.run_script(self.set_velocity_limit)
                             self.after_channel_g1 = True
                         self.load_channel = self.print_channel
