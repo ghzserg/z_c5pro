@@ -3076,7 +3076,7 @@ class zmod_color:
             raise gcmd.error(msg)
 
         # Читаем filament.json для определения типа и цвета пластика
-        file_path = FILAMENT_BACKUP if not self.display and os.path.isfile(FILAMENT_BACKUP) else FFCONFIG + 'filament.json'
+        file_path = FFCONFIG + 'filament.json'
         try:
             with open(file_path, 'r', encoding='utf-8') as file:
                 raw = file.read()
