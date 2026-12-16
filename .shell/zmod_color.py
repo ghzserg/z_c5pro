@@ -1026,7 +1026,7 @@ class zmod_color:
     def _read_filament_json_cached(self):
         path = FILAMENT_BACKUP if not self.display and os.path.isfile(FILAMENT_BACKUP) else FFCONFIG + 'filament.json'
         try:
-            mtime = (path, os.stat(path).st_mtime)
+            mtime = os.stat(path).st_mtime
         except OSError:
             return {}
         if getattr(self, '_filament_json_mtime', None) != mtime:
