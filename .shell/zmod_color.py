@@ -11,6 +11,7 @@ import time
 FFCONFIG='/usr/data/firmwareRes/config/'
 FILE_CONFIG='/usr/data/config/mod_data/file.json'
 TYPECONFIG='/usr/data/config/mod_data/filament.json'
+FILAMENT_BACKUP='/usr/data/config/mod_data/filament_colors.backup.json'
 MAX_COLOR=98
 THROTTLE_LINES = 32     # в циклах по строкам файла проверять время (zmod._throttle) раз в N строк
 SKIP_LINE_FIRST_CHARS = frozenset('GMXYZEFgmxyzef')
@@ -834,6 +835,9 @@ class zmod_color:
 
     def set_printer_data_detail(self, slot_id, material_name, hex_color):
         try:
+            # До восстановления файла нельзя записывать цвета в конфиг родного экрана.
+            if os.path.exists(FILAMENT_BACKUP):
+                raise RuntimeError("Native screen is not stopped yet")
             file_path = FFCONFIG + 'filament.json'
             with open(file_path, 'r', encoding='utf-8') as file:
                 raw = file.read()
@@ -1017,27 +1021,36 @@ class zmod_color:
 
         return 200,response_data
 
-    # Кэш filament.json: перечитываем только при изменении mtime, чтобы
-    # подписка на статус не парсила файл каждые 0.25с.
-    def _read_filament_json_cached(self):
-        path = FFCONFIG + 'filament.json'
-        try:
-            mtime = os.stat(path).st_mtime
-        except OSError:
-            return {}
-        if getattr(self, '_filament_json_mtime', None) != mtime:
+    # При запуске без родного экрана читаем исходные цвета из резервной копии.
+    # Учитываем путь и inode: после восстановления mtime может не измениться.
+    def _read_filament_json_cached(self, strict=False):
+        paths = (FFCONFIG + 'filament.json',) if self.display else (FILAMENT_BACKUP, FFCONFIG + 'filament.json')
+        for path in paths:
             try:
+                st = os.stat(path)
+                key = (path, st.st_mtime_ns, st.st_ino)
+                if not strict and getattr(self, '_filament_json_mtime', None) == key:
+                    return self._filament_json
                 with open(path, 'r', encoding='utf-8') as file:
                     raw = file.read()
-                    clean = re.sub(r'/\*.*?\*/', '', raw, flags=re.DOTALL)
-                    parsed = json.loads(clean)
+                clean = re.sub(r'/\*.*?\*/', '', raw, flags=re.DOTALL)
+                parsed = json.loads(clean)
+                if not isinstance(parsed, dict):
+                    raise ValueError('Invalid filament.json')
+            except FileNotFoundError:
+                if path == FILAMENT_BACKUP:
+                    continue
+                if strict:
+                    raise
+                return {}
             except Exception:
-                parsed = {}
-            if not isinstance(parsed, dict):
-                parsed = {}
+                if strict:
+                    raise
+                return {}
             self._filament_json = parsed
-            self._filament_json_mtime = mtime
-        return self._filament_json
+            self._filament_json_mtime = key
+            return parsed
+        return {}
 
     # Единый расчёт слотов для get_printer_data_detail() и get_status():
     # (тип, HEX-ключ без '#', наличие прутка) для каждой головы.
@@ -3071,13 +3084,9 @@ class zmod_color:
 
             raise gcmd.error(msg)
 
-        # Читаем filament.json для определения типа и цвета пластика
-        file_path = FFCONFIG + 'filament.json'
+        # Читаем те же цвета, что используются для отображения и назначения.
         try:
-            with open(file_path, 'r', encoding='utf-8') as file:
-                raw = file.read()
-            clean = re.sub(r'/\*.*?\*/', '', raw, flags=re.DOTALL)
-            filament_cfg = json.loads(clean)
+            filament_cfg = self._read_filament_json_cached(strict=True)
         except Exception as e:
             if self.lang == 'ru':
                 msg = f"Ошибка чтения filament.json: {str(e)}"
