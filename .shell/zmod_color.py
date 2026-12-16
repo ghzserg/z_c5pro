@@ -11,6 +11,7 @@ import time
 FFCONFIG='/usr/data/firmwareRes/config/'
 FILE_CONFIG='/usr/data/config/mod_data/file.json'
 TYPECONFIG='/usr/data/config/mod_data/filament.json'
+FILAMENT_BACKUP='/usr/data/config/mod_data/filament_colors.backup.json'
 MAX_COLOR=98
 THROTTLE_LINES = 32     # в циклах по строкам файла проверять время (zmod._throttle) раз в N строк
 SKIP_LINE_FIRST_CHARS = frozenset('GMXYZEFgmxyzef')
@@ -834,6 +835,9 @@ class zmod_color:
 
     def set_printer_data_detail(self, slot_id, material_name, hex_color):
         try:
+            # До восстановления файла не меняем цвета родного экрана.
+            if not self.display and os.path.isfile(FILAMENT_BACKUP):
+                raise RuntimeError("Native screen is not stopped yet")
             file_path = FFCONFIG + 'filament.json'
             with open(file_path, 'r', encoding='utf-8') as file:
                 raw = file.read()
@@ -1020,7 +1024,7 @@ class zmod_color:
     # Кэш filament.json: перечитываем только при изменении mtime, чтобы
     # подписка на статус не парсила файл каждые 0.25с.
     def _read_filament_json_cached(self):
-        path = FFCONFIG + 'filament.json'
+        path = FILAMENT_BACKUP if not self.display and os.path.isfile(FILAMENT_BACKUP) else FFCONFIG + 'filament.json'
         try:
             mtime = os.stat(path).st_mtime
         except OSError:
