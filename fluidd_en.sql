@@ -366,10 +366,19 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
         {
             "alias": "",
             "categoryId": "944c031b-feef-4b75-badf-21c30508fb24",
+            "color": "#ff0000",
+            "disabledWhilePrinting": false,
+            "name": "cancel",
+            "order": 3,
+            "visible": true
+        },
+        {
+            "alias": "",
+            "categoryId": "944c031b-feef-4b75-badf-21c30508fb24",
             "color": "",
             "disabledWhilePrinting": false,
             "name": "restart_screen",
-            "order": 11,
+            "order": 12,
             "visible": true
         },
         {
@@ -378,7 +387,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": true,
             "name": "zrestore",
-            "order": 10,
+            "order": 11,
             "visible": true
         },
         {
@@ -424,7 +433,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "#008800",
             "disabledWhilePrinting": false,
             "name": "camera_restart",
-            "order": 12,
+            "order": 13,
             "visible": true
         },
         {
@@ -668,7 +677,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": false,
             "name": "led_off",
-            "order": 6,
+            "order": 7,
             "visible": true
         },
         {
@@ -677,7 +686,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": false,
             "name": "led_on",
-            "order": 7,
+            "order": 8,
             "visible": false
         },
         {
@@ -695,7 +704,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": false,
             "name": "play_midi",
-            "order": 9,
+            "order": 10,
             "visible": true
         },
         {
@@ -704,7 +713,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "#00ff00",
             "disabledWhilePrinting": false,
             "name": "resume",
-            "order": 14,
+            "order": 15,
             "visible": false
         },
         {
@@ -746,7 +755,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "#ffff00",
             "disabledWhilePrinting": false,
             "name": "pause",
-            "order": 13,
+            "order": 14,
             "visible": false
         },
         {
@@ -835,7 +844,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": false,
             "name": "close_dialogs",
-            "order": 5,
+            "order": 6,
             "visible": false
         },
         {
@@ -844,15 +853,6 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": false,
             "name": "sdcard_print_file",
-            "order": 15,
-            "visible": false
-        },
-        {
-            "alias": "",
-            "categoryId": "944c031b-feef-4b75-badf-21c30508fb24",
-            "color": "",
-            "disabledWhilePrinting": false,
-            "name": "sdcard_reset_file",
             "order": 16,
             "visible": false
         },
@@ -861,8 +861,17 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "categoryId": "944c031b-feef-4b75-badf-21c30508fb24",
             "color": "",
             "disabledWhilePrinting": false,
+            "name": "sdcard_reset_file",
+            "order": 17,
+            "visible": false
+        },
+        {
+            "alias": "",
+            "categoryId": "944c031b-feef-4b75-badf-21c30508fb24",
+            "color": "",
+            "disabledWhilePrinting": false,
             "name": "fast_close_dialogs",
-            "order": 3,
+            "order": 4,
             "visible": true
         },
         {
@@ -898,7 +907,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": false,
             "name": "new_save_config",
-            "order": 8,
+            "order": 9,
             "visible": true
         },
         {
@@ -907,7 +916,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "#008800",
             "disabledWhilePrinting": false,
             "name": "plugins",
-            "order": 13,
+            "order": 14,
             "visible": true
         },
         {
@@ -916,7 +925,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "#008800",
             "disabledWhilePrinting": false,
             "name": "color",
-            "order": 14,
+            "order": 15,
             "visible": true
         },
         {
@@ -925,7 +934,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "#008800",
             "disabledWhilePrinting": false,
             "name": "set_extruder_slot",
-            "order": 15,
+            "order": 16,
             "visible": true
         },
         {
@@ -934,15 +943,6 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "#008800",
             "disabledWhilePrinting": false,
             "name": "ifs_unlock",
-            "order": 16,
-            "visible": true
-        },
-        {
-            "alias": "",
-            "categoryId": "944c031b-feef-4b75-badf-21c30508fb24",
-            "color": "#008800",
-            "disabledWhilePrinting": false,
-            "name": "global",
             "order": 17,
             "visible": true
         },
@@ -952,7 +952,16 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "#008800",
             "disabledWhilePrinting": false,
             "name": "global",
-            "order": 17,
+            "order": 18,
+            "visible": true
+        },
+        {
+            "alias": "",
+            "categoryId": "944c031b-feef-4b75-badf-21c30508fb24",
+            "color": "#008800",
+            "disabledWhilePrinting": false,
+            "name": "global",
+            "order": 18,
             "visible": true
         },
         {
@@ -1121,8 +1130,8 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
                "showInStandby" : true
             },
             {
-               "color" : "group",
-               "name" : "SHUTDOWN",
+               "color" : "error",
+               "name" : "CANCEL",
                "pos" : 2,
                "showInPause" : true,
                "showInPrinting" : true,
@@ -1130,7 +1139,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "LED_ON",
+               "name" : "SHUTDOWN",
                "pos" : 3,
                "showInPause" : true,
                "showInPrinting" : true,
@@ -1138,7 +1147,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "LED_OFF",
+               "name" : "LED_ON",
                "pos" : 4,
                "showInPause" : true,
                "showInPrinting" : true,
@@ -1146,7 +1155,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "LED",
+               "name" : "LED_OFF",
                "pos" : 5,
                "showInPause" : true,
                "showInPrinting" : true,
@@ -1154,7 +1163,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "PLAY_MIDI",
+               "name" : "LED",
                "pos" : 6,
                "showInPause" : true,
                "showInPrinting" : true,
@@ -1162,15 +1171,15 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "CLOSE_DIALOGS",
-               "pos" : 9,
+               "name" : "PLAY_MIDI",
+               "pos" : 7,
                "showInPause" : true,
                "showInPrinting" : true,
                "showInStandby" : true
             },
             {
                "color" : "group",
-               "name" : "FAST_CLOSE_DIALOGS",
+               "name" : "CLOSE_DIALOGS",
                "pos" : 10,
                "showInPause" : true,
                "showInPrinting" : true,
@@ -1178,7 +1187,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "NEW_SAVE_CONFIG",
+               "name" : "FAST_CLOSE_DIALOGS",
                "pos" : 11,
                "showInPause" : true,
                "showInPrinting" : true,
@@ -1186,15 +1195,15 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "G28",
-               "pos" : 13,
-               "showInPause" : false,
-               "showInPrinting" : false,
-               "showInStandby" : false
+               "name" : "NEW_SAVE_CONFIG",
+               "pos" : 12,
+               "showInPause" : true,
+               "showInPrinting" : true,
+               "showInStandby" : true
             },
             {
                "color" : "group",
-               "name" : "M24",
+               "name" : "G28",
                "pos" : 14,
                "showInPause" : false,
                "showInPrinting" : false,
@@ -1202,7 +1211,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "M25",
+               "name" : "M24",
                "pos" : 15,
                "showInPause" : false,
                "showInPrinting" : false,
@@ -1210,7 +1219,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "SDCARD_RESET_FILE",
+               "name" : "M25",
                "pos" : 16,
                "showInPause" : false,
                "showInPrinting" : false,
@@ -1218,7 +1227,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "SDCARD_PRINT_FILE",
+               "name" : "SDCARD_RESET_FILE",
                "pos" : 17,
                "showInPause" : false,
                "showInPrinting" : false,
@@ -1226,15 +1235,15 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "MUTE",
+               "name" : "SDCARD_PRINT_FILE",
                "pos" : 18,
-               "showInPause" : true,
-               "showInPrinting" : true,
-               "showInStandby" : true
+               "showInPause" : false,
+               "showInPrinting" : false,
+               "showInStandby" : false
             },
             {
                "color" : "group",
-               "name" : "ZRESTORE",
+               "name" : "MUTE",
                "pos" : 19,
                "showInPause" : true,
                "showInPrinting" : true,
@@ -1242,7 +1251,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "COLOR",
+               "name" : "ZRESTORE",
                "pos" : 20,
                "showInPause" : true,
                "showInPrinting" : true,
@@ -1250,8 +1259,16 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
-               "name" : "EMD_FILAMENT_CHANGE",
+               "name" : "COLOR",
                "pos" : 21,
+               "showInPause" : true,
+               "showInPrinting" : true,
+               "showInStandby" : true
+            },
+            {
+               "color" : "group",
+               "name" : "EMD_FILAMENT_CHANGE",
+               "pos" : 22,
                "showInPause" : true,
                "showInPrinting" : true,
                "showInStandby" : true
@@ -1606,7 +1623,10 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('gupp
         "CAMERA_RESTART": {
             "hidden": true
         },
-        "CANCEL_PRINT": {
+        "CANCEL": {
+      "hidden": true
+    },
+    "CANCEL_PRINT": {
             "hidden": true
         },
         "CHECK_MD5": {
