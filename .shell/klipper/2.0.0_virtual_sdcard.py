@@ -7,6 +7,9 @@ import os, logging, io, re
 import chelper
 
 VALID_GCODE_EXTS = {'gcode', 'g', 'gco', 'gx'}
+_FEATURE_RE = re.compile(
+    rb'^[ \t]*;[ \t]*(?:FEATURE|TYPE|structure)[ \t]*:[ \t]*([^;\r\n]*)',
+    re.IGNORECASE)
 VALID_GCODE_T = frozenset([b'T0', b'T1', b'T2', b'T3'])
 VALID_M104_T = frozenset(['M104', 'M109'])
 EXTRUDER_COUNT = 4
@@ -47,6 +50,7 @@ class VirtualSD:
         self.sdcard_dirname = os.path.normpath(os.path.expanduser(sd))
         self.current_file = None
         self.file_position = self.file_size = 0
+        self.feature = ""
         # Print Stat Tracking
         self.print_stats = self.printer.load_object(config, 'print_stats')
         # Work timer
@@ -231,6 +235,7 @@ class VirtualSD:
             'is_active': self.is_active(),
             'file_position': self.file_position,
             'file_size': self.file_size,
+            'feature': self.feature,
             'channel': self.print_channel,
             'refuelling': self.change_filament,
             'after_channel_g1': self.after_channel_g1,
@@ -269,6 +274,7 @@ class VirtualSD:
             self.print_stats.note_cancel()
         self.toolchange_object = None
         self.file_position = self.file_size = 0
+        self.feature = ""
     # G-Code commands
     def cmd_error(self, gcmd):
         raise gcmd.error("SD write not supported")
@@ -279,6 +285,7 @@ class VirtualSD:
             self.current_file = None
         self.toolchange_object = None
         self.file_position = self.file_size = 0
+        self.feature = ""
         self.print_stats.reset()
         self.printer.send_event("virtual_sdcard:reset_file")
     cmd_SDCARD_RESET_FILE_help = "Clears a loaded SD File. Stops the print "\
@@ -455,6 +462,7 @@ class VirtualSD:
         if pos != self.file_position:
             self.toolchange_object = None
         self.file_position = pos
+        self.feature = ""
     def cmd_M27(self, gcmd):
         # Report SD print status
         if self.current_file is None:
@@ -688,6 +696,7 @@ class VirtualSD:
             self.current_file.seek(self.file_position)
         except:
             logging.exception("virtual_sdcard seek")
+            self.feature = ""
             self.work_timer = None
             return self.reactor.NEVER
         self.print_stats.note_start()
@@ -726,10 +735,12 @@ class VirtualSD:
                             " at file_position %d", _rd, self.file_position)
                 except:
                     logging.exception("virtual_sdcard read")
+                    self.feature = ""
                     break
                 if not data:
                     self.current_file.close()
                     self.current_file = None
+                    self.feature = ""
                     logging.info("Finished SD card print")
                     self.gcode.respond_raw("Done printing file")
                     break
@@ -749,6 +760,11 @@ class VirtualSD:
                 if raw_line and not raw_line.startswith(b';'):
                     break
                 line = lines.pop()
+                if raw_line.startswith(b';'):
+                    match = _FEATURE_RE.match(line)
+                    if match is not None:
+                        self.feature = match.group(1).decode(
+                            'utf-8', 'replace').strip()
                 self.next_file_position = (
                     self.file_position + len(line) + 1)
                 self.file_position = self.next_file_position
@@ -814,10 +830,12 @@ class VirtualSD:
                         with gcode_mutex:
                             self.gcode_move.fast_G1(f=pending_feedrate)
                     except self.gcode.error as e:
+                        self.feature = ""
                         error_message = str(e)
                         self.gcode._respond_error(error_message)
                         self.printer.send_event("gcode:command_error")
                     except:
+                        self.feature = ""
                         logging.exception(
                             "virtual_sdcard pending feedrate flush")
                     pending_feedrate = None
@@ -1012,6 +1030,7 @@ class VirtualSD:
                                 pending_feedrate = None
                             fast_ok = True
                         except self.gcode.error as e:
+                            self.feature = ""
                             error_message = str(e)
                             self.gcode._respond_error(error_message)
                             self.printer.send_event("gcode:command_error")
@@ -1022,6 +1041,7 @@ class VirtualSD:
                                 logging.exception("virtual_sdcard on_error")
                             break
                         except:
+                            self.feature = ""
                             msg = ('Internal error on fast-G1'
                                    ' dispatch')
                             logging.exception(msg)
@@ -1037,6 +1057,7 @@ class VirtualSD:
                         with gcode_mutex:
                             self.gcode_move.fast_G1(f=pending_feedrate)
                     except self.gcode.error as e:
+                        self.feature = ""
                         error_message = str(e)
                         self.gcode._respond_error(error_message)
                         self.printer.send_event("gcode:command_error")
@@ -1050,6 +1071,7 @@ class VirtualSD:
                         if chamber_target is not None:
                             self.chamber_heat = chamber_target > 0.0
                     except self.gcode.error as e:
+                        self.feature = ""
                         error_message = str(e)
                         try:
                             self.gcode.run_script(
@@ -1058,6 +1080,7 @@ class VirtualSD:
                             logging.exception("virtual_sdcard on_error")
                         break
                     except:
+                        self.feature = ""
                         logging.exception("virtual_sdcard dispatch")
                         break
             if self.reactor.monotonic() - batch_start >= SD_WORK_BATCH_TIME:
@@ -1071,6 +1094,7 @@ class VirtualSD:
             self.file_position = self.next_file_position
             # Do we need to skip around?
             if self.next_file_position != next_file_position:
+                self.feature = ""
                 try:
                     self.current_file.seek(self.file_position)
                 except:
@@ -1084,6 +1108,7 @@ class VirtualSD:
                 with gcode_mutex:
                     self.gcode_move.fast_G1(f=pending_feedrate)
             except:
+                self.feature = ""
                 logging.exception("virtual_sdcard pending feedrate")
         logging.info("Exiting SD card print (position %d)", self.file_position)
         self.work_timer = None
