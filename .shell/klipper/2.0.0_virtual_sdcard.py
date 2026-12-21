@@ -996,7 +996,8 @@ class VirtualSD:
                             self.gcode.run_script_from_command("EXCLUDE_OBJECT_START NAME={}".format(current_object))
                             self.toolchange_object = None
                         if channel_changed:
-                            self.gcode.run_script(self.set_velocity_limit)
+                            if self.printer.lookup_object('gcode_macro _B_CHANGE_FILAMENT', None) is None:
+                                self.gcode.run_script(self.set_velocity_limit)
                             self.after_channel_g1 = True
                         self.load_channel = self.print_channel
                         self.change_filament = False
