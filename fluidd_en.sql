@@ -545,15 +545,6 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": true,
             "name": "zshaper",
-            "order": 7,
-            "visible": true
-        },
-        {
-            "alias": "",
-            "categoryId": "244d667b-c410-4e01-9bf1-e8e0b9deabe2",
-            "color": "",
-            "disabledWhilePrinting": true,
-            "name": "calibrate_extruders",
             "order": 8,
             "visible": true
         },
@@ -562,8 +553,17 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "categoryId": "244d667b-c410-4e01-9bf1-e8e0b9deabe2",
             "color": "",
             "disabledWhilePrinting": true,
+            "name": "calibrate_extruders",
+            "order": 9,
+            "visible": true
+        },
+        {
+            "alias": "",
+            "categoryId": "244d667b-c410-4e01-9bf1-e8e0b9deabe2",
+            "color": "",
+            "disabledWhilePrinting": true,
             "name": "calibrate_dock",
-            "order": 13,
+            "order": 14,
             "visible": true
         },
         {
@@ -572,7 +572,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": true,
             "name": "calibrate_vfa",
-            "order": 9,
+            "order": 10,
             "visible": true
         },
         {
@@ -581,15 +581,6 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": true,
             "name": "vfa_graph_test",
-            "order": 10,
-            "visible": true
-        },
-        {
-            "alias": "",
-            "categoryId": "244d667b-c410-4e01-9bf1-e8e0b9deabe2",
-            "color": "",
-            "disabledWhilePrinting": true,
-            "name": "t_info",
             "order": 11,
             "visible": true
         },
@@ -598,8 +589,17 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "categoryId": "244d667b-c410-4e01-9bf1-e8e0b9deabe2",
             "color": "",
             "disabledWhilePrinting": true,
-            "name": "test_pa",
+            "name": "t_info",
             "order": 12,
+            "visible": true
+        },
+        {
+            "alias": "",
+            "categoryId": "244d667b-c410-4e01-9bf1-e8e0b9deabe2",
+            "color": "",
+            "disabledWhilePrinting": true,
+            "name": "test_pa",
+            "order": 13,
             "visible": true
         },
         {
@@ -609,6 +609,15 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "disabledWhilePrinting": true,
             "name": "belts_shaper_calibration",
             "order": 6,
+            "visible": true
+        },
+        {
+            "alias": "",
+            "categoryId": "244d667b-c410-4e01-9bf1-e8e0b9deabe2",
+            "color": "",
+            "disabledWhilePrinting": true,
+            "name": "belt_warmup",
+            "order": 7,
             "visible": true
         },
         {
@@ -635,7 +644,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('flui
             "color": "",
             "disabledWhilePrinting": false,
             "name": "set_gcode_offset",
-            "order": 9,
+            "order": 10,
             "visible": false
         },
         {
@@ -1032,7 +1041,7 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             {
                "color" : "group",
                "name" : "CALIBRATE_DOCK",
-               "pos" : 10,
+               "pos" : 11,
                "showInPause" : false,
                "showInPrinting" : false,
                "showInStandby" : true
@@ -1047,8 +1056,16 @@ INSERT INTO "main"."namespace_store" ("namespace", "key", "value") VALUES ('main
             },
             {
                "color" : "group",
+               "name" : "BELT_WARMUP",
+               "pos" : 8,
+               "showInPause" : false,
+               "showInPrinting" : false,
+               "showInStandby" : true
+            },
+            {
+               "color" : "group",
                "name" : "NOZZLE_CONTROL",
-               "pos" : 9,
+               "pos" : 10,
                "showInPause" : false,
                "showInPrinting" : false,
                "showInStandby" : true
