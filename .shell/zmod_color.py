@@ -590,6 +590,7 @@ class zmod_color:
         # Макрос _B_CHANGE_FILAMENT читает скорость из printer.configfile.settings.
         config.getfloat('t_return_speed', 500.0, above=0.0)
 
+        # Порядок ключей = индексы exN_filament_type родного экрана C5.
         temp_defaults = {
             "PLA":      {"temp": 220, "temp_manual": 250, "temp_wait": 120},
             "PETG":     {"temp": 240, "temp_manual": 270, "temp_wait": 140},
@@ -599,6 +600,7 @@ class zmod_color:
             "ASA":      {"temp": 250, "temp_manual": 280, "temp_wait": 150},
             "SILK":     {"temp": 220, "temp_manual": 250, "temp_wait": 120},
             "PET-CF":   {"temp": 270, "temp_manual": 300, "temp_wait": 170},
+            "PAHT-CF":  {"temp": 280, "temp_manual": 310, "temp_wait": 180},
             "S-PAHT":   {"temp": 280, "temp_manual": 310, "temp_wait": 180},
             "S-MULTI":  {"temp": 270, "temp_manual": 300, "temp_wait": 170},
             "PA-CF":    {"temp": 270, "temp_manual": 300, "temp_wait": 170},
@@ -606,7 +608,13 @@ class zmod_color:
             "PVA":      {"temp": 220, "temp_manual": 250, "temp_wait": 120},
             "TPU-90A":  {"temp": 220, "temp_manual": 250, "temp_wait": 120},
             "TPU-95A":  {"temp": 220, "temp_manual": 250, "temp_wait": 120},
-            "TPU-64D":  {"temp": 220, "temp_manual": 250, "temp_wait": 120}
+            "TPU-64D":  {"temp": 220, "temp_manual": 250, "temp_wait": 120},
+            "BVOH":     {"temp": 210, "temp_manual": 240, "temp_wait": 110},
+            "ASA-CF":   {"temp": 290, "temp_manual": 320, "temp_wait": 190},
+            "ASA-GF":   {"temp": 250, "temp_manual": 280, "temp_wait": 150},
+            "ABS-GF":   {"temp": 250, "temp_manual": 280, "temp_wait": 150},
+            "PPA-CF":   {"temp": 290, "temp_manual": 320, "temp_wait": 190},
+            "PPS-CF":   {"temp": 290, "temp_manual": 320, "temp_wait": 190}
         }
 
         for option in config.get_prefix_options('filament_'):
